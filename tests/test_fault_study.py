@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from research.fault_tolerance import (
     A, M, G, DT, MAX_THRUST, SCENARIOS, PositionKF, HealthObserver, rotation,
-    allocate, run, metrics, recovery_time,
+    allocate, allocation_diagnostics, COLUMNS, run, metrics, recovery_time,
 )
 
 
@@ -24,6 +24,34 @@ class TestFaultStudy(unittest.TestCase):
         u=allocate(w,eta)
         self.assertTrue(np.all((u>=0)&(u<=MAX_THRUST)))
         np.testing.assert_allclose(A@(eta*u),w,atol=1e-12)
+
+    def test_allocation_diagnostics(self):
+        eta = np.ones(4)
+        for raw, expected in [
+            ([3., 3., 3., 3.], (False, False)),
+            ([-1., 3., 3., 3.], (True, False)),
+            ([9., 3., 3., 3.], (False, True)),
+            ([-1., 9., 3., 3.], (True, True)),
+        ]:
+            raw = np.array(raw)
+            w = A @ raw
+            u = allocate(w, eta)
+            lower, upper, residual = allocation_diagnostics(w, eta, u)
+            self.assertEqual((lower, upper), expected)
+            np.testing.assert_allclose(residual, A @ (raw-u), atol=1e-12)
+
+    def test_balanced_hover_boundary(self):
+        w = np.array([M*G, 0., 0., 0.])
+        boundary = M*G/(4*MAX_THRUST)
+        for effectiveness in [boundary+.01, boundary, boundary-.01]:
+            eta = np.array([effectiveness, 1., 1., 1.])
+            u = allocate(w, eta)
+            _, upper, residual = allocation_diagnostics(w, eta, u)
+            self.assertEqual(bool(upper), effectiveness <= boundary)
+            if effectiveness >= boundary:
+                np.testing.assert_allclose(residual, 0., atol=1e-12)
+            else:
+                self.assertGreater(residual[0], 0.)
 
     def test_KF_bias_observation(self):
         kf=PositionKF(np.zeros(3),True)
@@ -55,6 +83,9 @@ class TestFaultStudy(unittest.TestCase):
         bm,am=metrics(b,s),metrics(a,s)
         for d in [b,a]:
             self.assertTrue(np.isfinite(d).all())
+            self.assertEqual(d.shape[1], len(COLUMNS))
+            self.assertFalse(d[:, COLUMNS.index("ground_crossing")].any())
+            self.assertFalse(d[:, COLUMNS.index("euler_clamp_region")].any())
             self.assertGreater(d[:,6].min(),0)
             self.assertLess(np.max(d[:,14]),np.pi/3)
         self.assertLess(am["est_rmse_m"],bm["est_rmse_m"])
