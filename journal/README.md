@@ -1,8 +1,6 @@
 # Engineering journal
 
-This journal records investigations from 29 December 2026 onward. It complements the existing technical report rather than reconstructing the earlier development history.
-
-Entries distinguish analytical predictions, simulation results and interpretation. Proposed tests are marked as such until executed. AI-assisted derivations and implementation are identified; personal hypotheses and observations should be recorded by the author as the work progresses.
+Entries distinguish analytical predictions, simulation results and interpretation. Proposed tests are marked as such until executed. 
 
 ## 01 — Rotor degradation and control authority
 
