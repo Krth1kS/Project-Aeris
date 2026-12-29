@@ -3,8 +3,7 @@
 Entries distinguish analytical predictions, simulation results and interpretation. Proposed tests are marked as such until executed. 
 
 ## 01 — Rotor degradation and control authority
-
-**Opened:** 29 December 2026  
+  
 **Status:** Proposed investigation; simulations not yet run.
 
 ### Question
