@@ -60,6 +60,7 @@ class Scenario:
     sensor_noise: bool = False
     measurement_bias: bool = False
     degradation: bool = False
+    rotor_effectiveness: float = .80
 
 
 SCENARIOS = (Scenario("nominal"), Scenario("noise", True),
@@ -157,7 +158,7 @@ def run(scenario, aware=False, seed=0):
         desired, vref, aref = reference(time)
         eta = np.ones(4)
         if scenario.degradation and time >= FAULT_TIME:
-            eta[0] = .80
+            eta[0] = scenario.rotor_effectiveness
         thrust = eta*motor
         wrench = A@thrust
         R = rotation(q)
