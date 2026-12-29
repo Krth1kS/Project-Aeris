@@ -1,109 +1,61 @@
 # Project AERIS
 
-**An independent UAV dynamics, control and autonomy learning project.**
+**Fault-tolerant quadrotor control under sensor and actuator uncertainty**
 
-Project AERIS is a simulation-first engineering sandbox exploring how a simplified quadrotor responds to feedback, modelling error, sensor noise and degraded actuation. It combines reproducible Python models with a visual interactive course and experiment workspace.
+I started AERIS to explore a question that grew out of my experience in aircraft flight testing and avionics: how can an aircraft maintain controlled flight when its measurements are unreliable or its actuators no longer respond as expected?
 
-The project is motivated by a question: **how can an autonomous aerial system maintain reliable behaviour when its model or measurements are wrong?**
+This is an ongoing personal engineering project using Python simulations to study flight dynamics, feedback control, state estimation and control allocation.
 
-## Research milestone · fault-tolerant quadrotor control
+## Quadrotor fault study
 
-AERIS now includes a **six-degree-of-freedom 3D quadrotor simulation** with a bias-aware Kalman filter and effectiveness-aware rotor allocation. A paired 120-run study (five scenarios, two control configurations, twelve seeds) evaluates noisy measurements, GNSS bias and partial rotor degradation.
+The current model simulates six-degree-of-freedom rigid-body dynamics and compares a baseline controller with a bias-aware Kalman filter and rotor-effectiveness-aware allocation. The benchmark comprises five scenarios, two configurations and 12 paired seeds (120 runs).
 
-![Fault-tolerant tracking benchmark](docs/fault-study/combined.png)
+![Combined GNSS bias and rotor degradation](docs/fault-study/combined.png)
 
-| Combined fault condition (10–30 s) | Baseline | Fault-aware |
+For the combined GNSS bias and 20% rotor effectiveness loss, injected at 10 s:
+
+| Metric (10–30 s) | Baseline | Fault-aware |
 | --- | ---: | ---: |
-| Mean 3D trajectory RMSE | 1.175 m | 0.157 m |
-| Mean 3D position estimation RMSE | 0.328 m | 0.065 m |
-| Recovery within 0.30 m for one second | 0/12 | 12/12 |
-| Median recovery time, successful runs | Not recovered | 1.92 s |
+| Mean trajectory RMSE | 1.175 m | 0.157 m |
+| Mean position estimation RMSE | 0.328 m | 0.065 m |
+| Runs meeting recovery criterion | 0/12 | 12/12 |
+| Median recovery time (successful runs) | — | 1.92 s |
 
-These are **simulation-only** results using assumed independent visual position and noisy rotor-thrust proxy measurements. The estimator and allocator have not been validated on an aircraft. The noise-only case slightly favours baseline control.
+The noise-only case slightly favours the baseline. The fault-aware configuration assumes independent visual position measurements and a noisy per-rotor thrust proxy; it does not demonstrate fault isolation from ordinary onboard sensors alone. No physical flight testing has been performed.
 
-[Technical report and assumptions](docs/fault-study/report.md) · [Experiment data](docs/fault-study/summary.csv) · [Research code](research/fault_tolerance.py)
+[Technical report](docs/fault-study/report.md) · [Results CSV](docs/fault-study/summary.csv) · [Simulation source](research/fault_tolerance.py)
 
-Reproduce the study with `python -m research.run_study --seeds 12`.
+## Altitude control
 
-## Demonstration · altitude control under uncertainty
+An earlier, simpler experiment compares PD and PID altitude control with a 20% mass increase relative to the nominal model (1.4 to 1.68 kg). At 12 s, absolute tracking error falls from 0.549 m to 0.027 m with integral action, a 95.1% reduction for this particular simulation.
 
-![Altitude tracking comparison under 20 percent mass increase](docs/altitude-comparison.png)
+[Comparison plot](docs/altitude-comparison.png) · [Model and experiment notes](docs/engineering-notes.md)
 
-This experiment compares a PD and PID altitude controller on a simplified vertical double-integrator plant. Both use identical proportional and derivative gains and a nominal hover feedforward term calculated using 1.4 kg. The simulated vehicle has an actual mass of 1.68 kg.
+## Reproduce the results
 
-| Metric at 12 seconds | PD | PID |
-| --- | ---: | ---: |
-| Absolute altitude tracking error | 0.549 m | 0.027 m |
-| Endpoint error reduction relative to PD | — | 95.1% |
-
-Integral feedback compensates for a persistent thrust bias caused by the mass mismatch. This is a **deterministic simulation result**, not a measured flight-test result or a guarantee of robustness. See [the model and experiment notes](docs/engineering-notes.md) for assumptions and limitations.
-
-## Implemented models
-
-| Lab | Method | Experiment |
-| --- | --- | --- |
-| Hover | Vertical Newtonian dynamics | Thrust imbalance and body tilt |
-| Altitude control | PD / PID with saturation and anti-windup | Mass mismatch and step tracking |
-| Classical control | Bode magnitude and phase | Actuator lag and crossover |
-| Attitude control | Planar pitch PD | Torque-limited angular tracking |
-| State feedback | Analytic pole placement | Double-integrator eigenvalues and force limits |
-| State estimation | Scalar Kalman filter | Noisy altitude measurements and dropout |
-| Failure response | Aggregate thrust-effectiveness model | Persistent acceleration residual |
-| Mission supervision | Explicit finite-state machine | Takeoff, hold, descend and completion |
-
-The interactive workspace includes labelled force and coordinate-frame diagrams, derivations, simulation sliders, plotting, Python downloads, quizzes, experiment logging and learning checkpoints. It is a companion to the code, rather than a flight stack.
-
-## Quick start
-
-Requires Python 3.10+; the numerical models use only the standard library. Matplotlib is required for plots.
+Python 3.10+ is required. From the repository root:
 
 ```bash
-python -m venv .venv
-# macOS/Linux:
-source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-
 python -m pip install -r requirements.txt
-python aeris_lab.py pid --mass 1.68 --ki 0.8
-```
-
-Reproduce the comparison above (PNG and CSV):
-
-```bash
 python examples/compare_controllers.py
-```
-
-Run all regression tests after installing the requirements:
-
-```bash
+python -m research.run_study --seeds 12
 python -m unittest discover -s tests -v
 ```
 
-Launch the visual lab locally:
+## Repository guide
 
-```bash
-python -m http.server 8000 --directory web
-```
+- `research/` — 3D dynamics, estimation, allocation and benchmark runner.
+- `examples/` and `aeris_lab.py` — introductory numerical experiments.
+- `tests/` — physics and numerical regression checks.
+- `docs/` — assumptions, results and technical report.
+- `web/` — companion learning workspace covering dynamics, control and estimation. Launch locally with `python -m http.server 8000 --directory web` and open http://localhost:8000.
 
-Open [http://localhost:8000](http://localhost:8000). All learner notes are browser-local; no accounts, private credentials or external service are required.
+## Next investigation
 
-## Repository structure
+Determine how much individual rotor degradation can be accommodated before actuator limits prevent balanced hover or trajectory tracking. Compare the analytical hover boundary with simulated tracking performance, then investigate the limitations of the assumed thrust measurements.
 
-```text
-project-aeris/
-├── aeris_lab.py          # Reproducible numerical models and CLI
-├── examples/             # Benchmark comparison and plot generation
-├── research/             # 3D fault-tolerance model and paired study
-├── tests/                # Physics and numerical regression checks
-├── docs/                 # Model assumptions, evidence and roadmap
-├── web/                  # Standalone visual course and simulation lab
-└── .github/workflows/    # Automated checks on pushes and pull requests
-```
+## Scope and authorship
 
-## Engineering scope
+AERIS is a personal learning project, not a validated flight stack. The code, documentation and learning workspace have been developed with AI assistance. The results are simulation-only, and the model parameters are illustrative rather than derived from proprietary aircraft data.
 
-The introductory labs use simplified vertical and planar models; the research milestone includes a six-degree-of-freedom rigid-body simulator. Neither is a validated or certified autonomy system. The estimation lab assumes a known nominal velocity; the failure lab represents aggregate thrust loss rather than individual motor failures. Pole placement, coupled 3D dynamics and basic effectiveness-aware allocation are implemented. LQR, EKF and constrained optimal allocation remain future work.
-
-The purpose is to learn through prediction, reproducible simulation, validation against analytic cases and critical evaluation of assumptions. The code and companion workspace were developed with AI assistance as part of the learning project. The repository does not claim independently completed coursework, operational flight testing or production-ready autonomy.
-
-Maintained as an independent learning project by Karthik Subramani.
+Karthik Subramani
