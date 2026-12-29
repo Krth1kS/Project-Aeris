@@ -119,6 +119,14 @@ def allocate(wrench, estimated_eta):
     return np.clip((A_INV@wrench)/estimated_eta, 0., MAX_THRUST)
 
 
+def allocation_diagnostics(wrench, estimated_eta, commanded):
+    """Command bounds and predicted wrench error (not measured plant wrench)."""
+    lower = np.any(commanded <= 1e-9)
+    upper = np.any(commanded >= MAX_THRUST - 1e-9)
+    residual = wrench - A @ (estimated_eta * commanded)
+    return lower, upper, residual
+
+
 def recovery_time(t, err, start=FAULT_TIME, threshold=TOL, dwell=DWELL):
     """First instant after the largest post-fault excursion within tolerance for the full dwell duration.
     Return NaN if never recovered; includes zero if already within tolerance.
@@ -177,10 +185,14 @@ def run(scenario, aware=False, seed=0):
         b3 = force/np.linalg.norm(force)
         q_ref = np.array([-np.arcsin(np.clip(b3[1],-.8,.8)),np.arctan2(b3[0],b3[2]),0.])
         torque = np.array([.70,.70,.40])*(q_ref-q_meas)-np.array([.15,.15,.11])*gyro
-        commanded = allocate(np.r_[np.linalg.norm(force),torque],health.eta if aware else np.ones(4))
+        requested = np.r_[np.linalg.norm(force), torque]
+        allocation_eta = health.eta if aware else np.ones(4)
+        commanded = allocate(requested, allocation_eta)
+        lower, upper, residual = allocation_diagnostics(requested, allocation_eta, commanded)
         rows.append(np.r_[time,desired,p,p_hat,np.linalg.norm(p-desired),np.linalg.norm(p-p_hat),
                           eta[0],health.eta[0],np.max(np.abs(q)),np.any(commanded>=MAX_THRUST-1e-9),
-                          kf.x[:,2],commanded])
+                          kf.x[:,2],commanded,lower,upper,residual,requested-wrench,
+                          p[2]<=0,abs(np.cos(q[1]))<.05])
         # Semi-implicit integration; first-order motor dynamics; diagonal inertia.
         angular_acc = I_INV@(wrench[1:]-np.cross(omega,I@omega))
         omega += DT*angular_acc
@@ -194,7 +206,10 @@ def run(scenario, aware=False, seed=0):
 
 COLUMNS = ["time_s","ref_x","ref_y","ref_z","x","y","z","hat_x","hat_y","hat_z",
            "track_error_m","est_error_m","eta_true","eta_hat","max_attitude_rad","saturated",
-           "bias_hat_x","bias_hat_y","bias_hat_z","cmd1","cmd2","cmd3","cmd4"]
+           "bias_hat_x","bias_hat_y","bias_hat_z","cmd1","cmd2","cmd3","cmd4",
+           "lower_bound","upper_bound","allocation_error_T","allocation_error_roll",
+           "allocation_error_pitch","allocation_error_yaw","plant_error_T","plant_error_roll",
+           "plant_error_pitch","plant_error_yaw","ground_crossing","euler_clamp_region"]
 
 
 def metrics(data, scenario):
